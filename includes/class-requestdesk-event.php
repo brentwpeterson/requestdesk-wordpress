@@ -64,26 +64,39 @@ class RequestDesk_Event {
      */
     const PRICING_PATTERN = '#<!--\s*rd:pricing\s*-->.*?<!--\s*/rd:pricing\s*-->#s';
 
+    const PRICING_MARKER_PATTERN = '#<!--\s*/?rd:pricing\s*-->\s*#';
+
     public static function strip_pricing($content) {
         return preg_replace(self::PRICING_PATTERN, '', (string) $content);
     }
 
-    /** The body as the public sees it: pricing removed once end_date has passed. */
-    public static function public_content($post) {
-        $end = self::get($post->ID, 'end_date') ?: self::get($post->ID, 'start_date');
-        if ($end !== '' && !self::is_upcoming($end)) {
-            return self::strip_pricing($post->post_content);
+    /**
+     * Pricing block removed for a past show; for an upcoming one only the two
+     * marker comments go, because wpautop would wrap each in an empty <p>.
+     */
+    public static function apply_pricing_rule($content, $post_id) {
+        $content = (string) $content;
+        if (strpos($content, 'rd:pricing') === false) {
+            return $content;
         }
-        return $post->post_content;
+        $end = self::get($post_id, 'end_date') ?: self::get($post_id, 'start_date');
+        if ($end !== '' && !self::is_upcoming($end)) {
+            $content = self::strip_pricing($content);
+        }
+        return preg_replace(self::PRICING_MARKER_PATTERN, '', $content);
+    }
+
+    /** The body as the public sees it. */
+    public static function public_content($post) {
+        return self::apply_pricing_rule($post->post_content, $post->ID);
     }
 
     public function filter_past_pricing($content) {
         $post = get_post();
-        if (!$post || $post->post_type !== self::POST_TYPE || strpos((string) $content, 'rd:pricing') === false) {
+        if (!$post || $post->post_type !== self::POST_TYPE) {
             return $content;
         }
-        $end = self::get($post->ID, 'end_date') ?: self::get($post->ID, 'start_date');
-        return ($end !== '' && !self::is_upcoming($end)) ? self::strip_pricing($content) : $content;
+        return self::apply_pricing_rule($content, $post->ID);
     }
 
     /**
