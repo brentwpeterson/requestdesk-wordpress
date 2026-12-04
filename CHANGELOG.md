@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.73.0] - 2026-12-04
+
+### Added
+- **An event's price comes off when the show ends.** An event body can wrap its price and pay button in `<!-- rd:pricing -->` ... `<!-- /rd:pricing -->`. Once `end_date` has passed, that block is removed from the contentcucumber.com event page (a `the_content` filter on `rd_event`) and from the public events API that talk-commerce.com renders, so one rule covers both sites with no edit and no deploy on the day. The stored body keeps the block, so wp-admin and the authenticated `/event` read still show what was offered. The Running Event 2026 kept its $300 Deep Dive and booking button after it ended, which is why this exists.
+
 ## [2.72.0] - 2026-11-25
 
 ### Added
