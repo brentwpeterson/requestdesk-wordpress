@@ -5,6 +5,12 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.74.0] - 2026-12-08
+
+### Added
+- **`[requestdesk_video_grid placement="videos"]` shows a curated video grid on a WordPress-rendered page.** It draws every published Video with that placement as a masonry grid: Shorts in 9:16 frames, long-form in 16:9 frames two columns wide, ordered by the Order field and then newest. Each card shows the YouTube thumbnail and loads the player (youtube-nocookie) only on click. Curation stays in wp-admin: add a Video, tick the placement, set its order. A missing or unknown placement shows a red notice to editors and nothing to visitors. The CSS and JS load only on a page that uses the shortcode.
+- **Every Video has a Shape.** A new Shape field offers Detect, Short or Long-form. Detect asks YouTube on save (`youtube.com/shorts/<id>` answers 200 for a Short, a redirect for anything else) because length cannot decide it. The list table shows each video's shape, a failed check shows in red, and the headless API now returns `shape`.
+
 ## [2.73.0] - 2026-12-04
 
 ### Added
