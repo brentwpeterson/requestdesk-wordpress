@@ -78,7 +78,10 @@ class RequestDesk_Content_Analyzer {
             $claude_qa = $this->claude_integration->extract_qa_pairs($title, strip_tags($content));
 
             if (!is_wp_error($claude_qa) && is_array($claude_qa) && !empty($claude_qa)) {
-                return $this->normalize_qa_questions($claude_qa);
+                $claude_qa = $this->keep_real_questions($this->normalize_qa_questions($claude_qa));
+                if (!empty($claude_qa)) {
+                    return $claude_qa;
+                }
             }
         }
 
@@ -160,6 +163,10 @@ class RequestDesk_Content_Analyzer {
         // seen as the same question rather than surviving as two.
         $qa_pairs = $this->normalize_qa_questions($qa_pairs);
 
+        // Drop "questions" that are a paragraph which merely ends in a question
+        // mark. See is_real_question().
+        $qa_pairs = $this->keep_real_questions($qa_pairs);
+
         // Remove duplicates and sort by confidence
         $qa_pairs = $this->deduplicate_qa_pairs($qa_pairs);
 
@@ -227,6 +234,62 @@ class RequestDesk_Content_Analyzer {
         }
 
         return $pairs;
+    }
+
+    /**
+     * Is this text one question a reader would ask, or a paragraph that ends
+     * in a question mark?
+     *
+     * The direct pattern above takes any line that ENDS in "?" as a question,
+     * and the next paragraph as its answer. A paragraph that closes on a
+     * rhetorical question passes that test whole. The Content Cucumber self-
+     * audit (2026-12-07) found 33 of 75 sampled posts with a pair like this in
+     * their FAQPage schema. The worked example, from "What is curated content
+     * and when should your brand use it" (post 23400):
+     *
+     *   Q: "The useful part is the judgment behind the selection. Why these
+     *       sources? Why should this audience care? ..."
+     *   A: "I co-founded Content Cucumber in 2018, and today I run our writing
+     *       operation..."
+     *
+     * Search engines and AI answer engines read FAQPage as the page answering
+     * its own questions, so that pair tells them the post answers a question
+     * it never asks. A real question here is one sentence: it ends in "?",
+     * holds no other "?" and no earlier sentence break, and stays short.
+     *
+     * @param string $question
+     * @return bool
+     */
+    public function is_real_question($question) {
+        $q = trim(str_replace("\xc2\xa0", ' ', (string) $question));
+        if ($q === '' || substr($q, -1) !== '?') {
+            return false;
+        }
+        if (substr_count($q, '?') > 1) {
+            return false; // several questions run together
+        }
+        if (preg_match('/[.!]["\')\]]*\s+["\'(]?[A-Z]/u', $q)) {
+            return false; // a sentence break before the question: a paragraph
+        }
+        if (mb_strlen($q) > 160 || str_word_count($q) > 25) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Keep only the pairs whose question passes is_real_question().
+     *
+     * @param array $pairs
+     * @return array
+     */
+    public function keep_real_questions($pairs) {
+        if (!is_array($pairs)) {
+            return array();
+        }
+        return array_values(array_filter($pairs, function ($pair) {
+            return is_array($pair) && $this->is_real_question($pair['question'] ?? '');
+        }));
     }
 
     /**
