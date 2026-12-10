@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.75.3] - 2026-12-10
+
+### Fixed
+- **`POST /post-author` sets the PublishPress Authors byline too.** On a site running PublishPress Authors, author archives and `author` queries read the plugin's `author` taxonomy, not `post_author`. Posts moved with `/post-author` kept the old byline term (or none), so Vijay's 12 Talk Commerce posts never appeared on /author/vijay. The route now makes the user's author term the post's only byline (creating the term from the user when missing), reads it back, and reports it as `byline_term`. Sites without the plugin are unchanged.
+
 ## [2.75.2] - 2026-12-10
 
 ### Fixed

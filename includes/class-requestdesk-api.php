@@ -819,6 +819,19 @@ class RequestDesk_API {
             }
             $after = $dry_run ? $before : (int) get_post_field('post_author', $id, 'raw');
             $ok = $dry_run || $after === (int) $user->ID;
+            // PublishPress Authors answers author archives and author queries from its
+            // own `author` taxonomy, not post_author, so the byline term is set too.
+            $byline_term = null;
+            if ($ok && !$dry_run) {
+                $byline = $this->set_byline_term($id, $user);
+                if (is_wp_error($byline)) {
+                    $ok = false;
+                    $results[] = array('post_id' => $id, 'ok' => false, 'error' => $byline->get_error_message());
+                    $failed++;
+                    continue;
+                }
+                $byline_term = $byline;
+            }
             if (!$ok) {
                 $failed++;
             }
@@ -828,6 +841,7 @@ class RequestDesk_API {
                 'author_before' => $before,
                 'author_after' => $after,
                 'changed' => !$dry_run && $before !== $after,
+                'byline_term' => $byline_term,
                 'ok' => $ok,
             );
         }
@@ -838,6 +852,34 @@ class RequestDesk_API {
             'author' => array('id' => (int) $user->ID, 'login' => $user->user_login, 'display_name' => $user->display_name),
             'results' => $results,
         ), $failed === 0 ? 200 : 207);
+    }
+
+    /**
+     * When PublishPress Authors is active, make the user's author term the post's only
+     * byline and read it back. Returns the term slug, null when the plugin is not
+     * active, or a WP_Error when the term cannot be found, made or set.
+     */
+    private function set_byline_term($post_id, $user) {
+        if (!taxonomy_exists('author') || !class_exists('\\MultipleAuthors\\Classes\\Objects\\Author')) {
+            return null;
+        }
+        $author = \MultipleAuthors\Classes\Objects\Author::get_by_user_id((int) $user->ID);
+        if (!$author) {
+            $author = \MultipleAuthors\Classes\Objects\Author::create_from_user((int) $user->ID);
+        }
+        if (!$author || is_wp_error($author) || empty($author->term_id)) {
+            return new WP_Error('byline_term_missing', 'No PublishPress author term for user ' . $user->user_login . '.');
+        }
+        $set = wp_set_object_terms($post_id, array((int) $author->term_id), 'author', false);
+        if (is_wp_error($set)) {
+            return $set;
+        }
+        clean_post_cache($post_id);
+        $now = wp_get_object_terms($post_id, 'author', array('fields' => 'ids'));
+        if (is_wp_error($now) || array_map('intval', $now) !== array((int) $author->term_id)) {
+            return new WP_Error('byline_term_not_set', 'Byline term did not stick on post ' . $post_id . '.');
+        }
+        return get_term((int) $author->term_id, 'author')->slug;
     }
 
     /**
