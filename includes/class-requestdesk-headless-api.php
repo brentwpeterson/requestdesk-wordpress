@@ -81,6 +81,11 @@ class RequestDesk_Headless_API {
                     'type' => 'string',
                     'description' => 'Filter by tag slug'
                 ),
+                'author' => array(
+                    'required' => false,
+                    'type' => 'string',
+                    'description' => 'Filter by author slug (user_nicename)'
+                ),
                 'search' => array(
                     'required' => false,
                     'type' => 'string',
@@ -1077,6 +1082,7 @@ class RequestDesk_Headless_API {
             $category = $request->get_param('category');
             $exclude_category = $request->get_param('exclude_category');
             $tag = $request->get_param('tag');
+            $author = $request->get_param('author');
             $search = $request->get_param('search');
             $orderby = $request->get_param('orderby') ?: 'date';
             $order = $request->get_param('order') ?: 'DESC';
@@ -1107,6 +1113,16 @@ class RequestDesk_Headless_API {
             // Tag filter
             if (!empty($tag)) {
                 $args['tag'] = sanitize_text_field($tag);
+            }
+
+            // Author filter. An unknown author returns no posts, never every post.
+            if (!empty($author)) {
+                $author_user = get_user_by('slug', sanitize_title($author));
+                if ($author_user) {
+                    $args['author'] = (int) $author_user->ID;
+                } else {
+                    $args['post__in'] = array(0);
+                }
             }
 
             // Search filter

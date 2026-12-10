@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.75.2] - 2026-12-10
+
+### Fixed
+- **`GET /headless/posts` filters by `author`.** The route ignored the parameter, so talk-commerce.com/author/vijay listed every post on the site. It now takes an author slug (the user's `user_nicename`, the same `author.slug` each post returns) and returns only that user's posts; an unknown slug returns no posts rather than all of them.
+
 ## [2.75.1] - 2026-12-10
 
 ### Changed
