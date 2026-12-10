@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.75.1] - 2026-12-10
+
+### Changed
+- **`POST /author` can correct a byline user's name.** When the email and the login both belong to the same existing user, and that user is an author or contributor (not an editor or admin), the first name, last name and display name sent are applied and read back, with `before` and `user` in the answer and `would_update` on a dry run. Email, login, password and role never change, and every other existing user is still returned unchanged. Needed to add Vijay's last name, Golani, to the Talk Commerce account created in 2.75.0.
+
 ## [2.75.0] - 2026-12-10
 
 ### Added

@@ -880,12 +880,65 @@ class RequestDesk_API {
         }
         $existing = $by_email ? $by_email : $by_login;
         if ($existing) {
+            // Name fix for a byline user. Only when the email AND the login both
+            // name this same user, and only for an author or contributor: the
+            // first name, last name and display name change; email, login,
+            // password and role never do. Anyone else is left unchanged.
+            $same_user = $by_email && $by_login && (int) $by_email->ID === (int) $by_login->ID;
+            $is_byline = (bool) array_intersect(array('author', 'contributor'), (array) $existing->roles)
+                && !array_intersect(array('administrator', 'editor'), (array) $existing->roles);
+            $changes = array();
+            if ($same_user && $is_byline) {
+                if ($first !== '' && $first !== $existing->first_name) {
+                    $changes['first_name'] = $first;
+                }
+                if ($last !== '' && $last !== $existing->last_name) {
+                    $changes['last_name'] = $last;
+                }
+                if ($display !== '' && $display !== $existing->display_name) {
+                    $changes['display_name'] = $display;
+                    $changes['nickname'] = $display;
+                }
+            }
+            if (empty($changes)) {
+                return new WP_REST_Response(array(
+                    'success' => true,
+                    'created' => false,
+                    'updated' => false,
+                    'dry_run' => $dry_run,
+                    'user' => $describe($existing),
+                    'message' => 'User already exists; left unchanged.',
+                ), 200);
+            }
+            $before = $describe($existing);
+            if ($dry_run) {
+                return new WP_REST_Response(array(
+                    'success' => true,
+                    'created' => false,
+                    'updated' => false,
+                    'dry_run' => true,
+                    'user' => $before,
+                    'would_update' => $changes,
+                ), 200);
+            }
+            $result = wp_update_user(array_merge(array('ID' => (int) $existing->ID), $changes));
+            if (is_wp_error($result)) {
+                return new WP_Error('author_update_failed', $result->get_error_message(), array('status' => 500));
+            }
+            clean_user_cache((int) $existing->ID);
+            $after_user = get_userdata((int) $existing->ID);
+            foreach ($changes as $key => $value) {
+                if ((string) $after_user->$key !== (string) $value) {
+                    return new WP_Error('author_readback_failed', "User {$existing->ID} did not read back {$key}.", array('status' => 500));
+                }
+            }
             return new WP_REST_Response(array(
                 'success' => true,
                 'created' => false,
-                'dry_run' => $dry_run,
-                'user' => $describe($existing),
-                'message' => 'User already exists; left unchanged.',
+                'updated' => true,
+                'dry_run' => false,
+                'before' => $before,
+                'user' => $describe($after_user),
             ), 200);
         }
 
