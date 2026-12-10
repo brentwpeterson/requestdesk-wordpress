@@ -48,6 +48,55 @@ class RequestDesk_Event {
         add_action('manage_' . self::POST_TYPE . '_posts_custom_column', array($this, 'admin_column_content'), 10, 2);
         add_action('pre_get_posts', array($this, 'admin_default_order'));
         add_action('rest_api_init', array($this, 'register_rest_routes'));
+        // Priority 1: strip before do_blocks and wpautop see the markers.
+        add_filter('the_content', array($this, 'filter_past_pricing'), 1);
+    }
+
+    /**
+     * A price is an offer for an upcoming show. The body wraps its price and
+     * pay button in <!-- rd:pricing --> ... <!-- /rd:pricing -->, and once the
+     * show has ended that block is removed from every rendering: this site's
+     * event page (the_content) and the public API that headless sites read.
+     * The stored body keeps it, so the editor and the
+     * authenticated /event read still show what was sold. Brent, 2026-12-04:
+     * "After the event we need to take the price off". The Running Event 2026
+     * showed $300 and a booking button after it ended, which is why this exists.
+     */
+    const PRICING_PATTERN = '#<!--\s*rd:pricing\s*-->.*?<!--\s*/rd:pricing\s*-->#s';
+
+    const PRICING_MARKER_PATTERN = '#<!--\s*/?rd:pricing\s*-->\s*#';
+
+    public static function strip_pricing($content) {
+        return preg_replace(self::PRICING_PATTERN, '', (string) $content);
+    }
+
+    /**
+     * Pricing block removed for a past show; for an upcoming one only the two
+     * marker comments go, because wpautop would wrap each in an empty <p>.
+     */
+    public static function apply_pricing_rule($content, $post_id) {
+        $content = (string) $content;
+        if (strpos($content, 'rd:pricing') === false) {
+            return $content;
+        }
+        $end = self::get($post_id, 'end_date') ?: self::get($post_id, 'start_date');
+        if ($end !== '' && !self::is_upcoming($end)) {
+            $content = self::strip_pricing($content);
+        }
+        return preg_replace(self::PRICING_MARKER_PATTERN, '', $content);
+    }
+
+    /** The body as the public sees it. */
+    public static function public_content($post) {
+        return self::apply_pricing_rule($post->post_content, $post->ID);
+    }
+
+    public function filter_past_pricing($content) {
+        $post = get_post();
+        if (!$post || $post->post_type !== self::POST_TYPE) {
+            return $content;
+        }
+        return self::apply_pricing_rule($content, $post->ID);
     }
 
     /**
@@ -650,7 +699,7 @@ class RequestDesk_Event {
         );
 
         if ($include_content) {
-            $data['content'] = self::render_content($post->post_content);
+            $data['content'] = self::render_content(self::public_content($post));
         }
 
         return $data;

@@ -1,0 +1,80 @@
+/**
+ * [requestdesk_video_grid]: Shorts (9:16) and long-form (16:9) in one
+ * masonry grid. video-grid.js places the cards; without it this is an
+ * ordinary grid that still shows every video.
+ */
+.rd-video-grid {
+  --rd-cols: 1;
+  --rd-gap: 20px;
+  display: grid;
+  grid-template-columns: repeat(var(--rd-cols), minmax(0, 1fr));
+  column-gap: var(--rd-gap);
+  row-gap: var(--rd-gap);
+  margin: 0 0 2em;
+}
+@media (min-width: 768px) {
+  .rd-video-grid { --rd-cols: 3; }
+  .rd-video-card.is-long { grid-column: span 2; }
+}
+@media (min-width: 1200px) {
+  .rd-video-grid { --rd-cols: 4; }
+}
+.rd-video-grid.is-masonry { grid-auto-rows: 4px; row-gap: 0; }
+
+.rd-video-card { align-self: start; margin: 0; }
+.rd-video-media {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+}
+.rd-video-card.is-long .rd-video-media { aspect-ratio: 16 / 9; }
+.rd-video-card.is-short .rd-video-media { aspect-ratio: 9 / 16; }
+.rd-video-media img,
+.rd-video-media iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  border: 0;
+}
+/* YouTube's 480x360 thumbnail, cropped: the bars go on a wide video, and on
+   a Short the centre column, which is its whole frame, stays. */
+.rd-video-media img { object-fit: cover; transition: transform .3s ease; }
+.rd-video-media:hover img { transform: scale(1.03); }
+.rd-video-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, .72);
+}
+.rd-video-play::after {
+  content: '';
+  position: absolute;
+  left: 26px;
+  top: 13px;
+  border-style: solid;
+  border-width: 9px 0 9px 15px;
+  border-color: transparent transparent transparent #fff;
+}
+.rd-video-media:hover .rd-video-play,
+.rd-video-media:focus-visible .rd-video-play { background: #ff0033; }
+.rd-video-title {
+  margin: 10px 2px 2px;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.rd-video-meta { margin: 0 2px; font-size: .85rem; opacity: .7; }
