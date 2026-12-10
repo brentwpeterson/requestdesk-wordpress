@@ -437,6 +437,25 @@ class RequestDesk_API {
             )
         ));
 
+        // Create (or find) a byline user who can own posts. Never an admin or
+        // editor: the role is limited to author or contributor so an API key
+        // can add a writer but cannot hand out site control. An existing user
+        // with the same email or login is returned unchanged, never modified.
+        register_rest_route($this->namespace, '/author', array(
+            'methods' => 'POST',
+            'callback' => array($this, 'create_author'),
+            'permission_callback' => array($this, 'verify_api_key'),
+            'args' => array(
+                'login' => array('required' => true, 'type' => 'string', 'description' => 'User login (username)'),
+                'email' => array('required' => true, 'type' => 'string', 'description' => 'Email address'),
+                'display_name' => array('required' => false, 'type' => 'string'),
+                'first_name' => array('required' => false, 'type' => 'string'),
+                'last_name' => array('required' => false, 'type' => 'string'),
+                'role' => array('required' => false, 'type' => 'string', 'default' => 'author', 'enum' => array('author', 'contributor')),
+                'dry_run' => array('required' => false, 'type' => 'boolean', 'default' => false),
+            )
+        ));
+
         // Set podcast episode guest (name, company, title) and duration on posts.
         // Writes only the _requestdesk_guest_* and _requestdesk_duration_seconds
         // meta keys that the headless API reads back. Main key only, like every
@@ -819,6 +838,98 @@ class RequestDesk_API {
             'author' => array('id' => (int) $user->ID, 'login' => $user->user_login, 'display_name' => $user->display_name),
             'results' => $results,
         ), $failed === 0 ? 200 : 207);
+    }
+
+    /**
+     * POST /author: create a byline user (author or contributor), or return the
+     * existing user with that email or login. Read back after the insert.
+     */
+    public function create_author($request) {
+        $login = sanitize_user((string) $request->get_param('login'), true);
+        $email = sanitize_email((string) $request->get_param('email'));
+        $display = sanitize_text_field((string) $request->get_param('display_name'));
+        $first = sanitize_text_field((string) $request->get_param('first_name'));
+        $last = sanitize_text_field((string) $request->get_param('last_name'));
+        $role = (string) $request->get_param('role');
+        if ($role === '') {
+            $role = 'author';
+        }
+        $dry_run = (bool) $request->get_param('dry_run');
+
+        if ($login === '' || !is_email($email)) {
+            return new WP_Error('invalid_author', 'A valid login and email are required.', array('status' => 400));
+        }
+        if (!in_array($role, array('author', 'contributor'), true)) {
+            return new WP_Error('invalid_role', 'Role must be author or contributor.', array('status' => 400));
+        }
+
+        $describe = function ($u) {
+            return array(
+                'id' => (int) $u->ID,
+                'login' => $u->user_login,
+                'email' => $u->user_email,
+                'display_name' => $u->display_name,
+                'roles' => array_values($u->roles),
+            );
+        };
+
+        $by_email = get_user_by('email', $email);
+        $by_login = get_user_by('login', $login);
+        if ($by_email && $by_login && (int) $by_email->ID !== (int) $by_login->ID) {
+            return new WP_Error('author_conflict', "Email {$email} and login {$login} belong to two different users.", array('status' => 409));
+        }
+        $existing = $by_email ? $by_email : $by_login;
+        if ($existing) {
+            return new WP_REST_Response(array(
+                'success' => true,
+                'created' => false,
+                'dry_run' => $dry_run,
+                'user' => $describe($existing),
+                'message' => 'User already exists; left unchanged.',
+            ), 200);
+        }
+
+        if ($display === '') {
+            $display = trim($first . ' ' . $last);
+        }
+        if ($display === '') {
+            $display = $login;
+        }
+
+        if ($dry_run) {
+            return new WP_REST_Response(array(
+                'success' => true,
+                'created' => false,
+                'dry_run' => true,
+                'would_create' => array('login' => $login, 'email' => $email, 'display_name' => $display, 'role' => $role),
+            ), 200);
+        }
+
+        $user_id = wp_insert_user(array(
+            'user_login' => $login,
+            'user_email' => $email,
+            'user_pass' => wp_generate_password(32, true, true),
+            'display_name' => $display,
+            'nickname' => $display,
+            'first_name' => $first,
+            'last_name' => $last,
+            'role' => $role,
+        ));
+        if (is_wp_error($user_id)) {
+            return new WP_Error('author_create_failed', $user_id->get_error_message(), array('status' => 500));
+        }
+
+        $user = get_userdata($user_id);
+        if (!$user || !in_array($role, (array) $user->roles, true)) {
+            return new WP_Error('author_readback_failed', "User {$user_id} was inserted but did not read back with role {$role}.", array('status' => 500));
+        }
+
+        return new WP_REST_Response(array(
+            'success' => true,
+            'created' => true,
+            'dry_run' => false,
+            'user' => $describe($user),
+        ), 201);
     }
 
     /**

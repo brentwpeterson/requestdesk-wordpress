@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.75.0] - 2026-12-10
+
+### Added
+- **`POST /author` creates a byline user.** Takes `login`, `email`, optional `display_name`, `first_name`, `last_name`, and `role` (`author` or `contributor` only, default `author`; an API key can add a writer, never an editor or admin). A user who already has that email or login is returned unchanged with `created: false`; an email and login that belong to two different users is a 409. New users get a random password and no notification email. `dry_run` reports what would be created. The new user is read back before success is reported. Needed because Talk Commerce had no account for Vijay, so `/post-author` could not assign his 12 "Our Guy in India" drafts, and the WordPress container has no wp-cli.
+
 ## [2.72.0] - 2026-11-25
 
 ### Added
