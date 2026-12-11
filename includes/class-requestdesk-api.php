@@ -437,6 +437,25 @@ class RequestDesk_API {
             )
         ));
 
+        // Create (or find) a byline user who can own posts. Never an admin or
+        // editor: the role is limited to author or contributor so an API key
+        // can add a writer but cannot hand out site control. An existing user
+        // with the same email or login is returned unchanged, never modified.
+        register_rest_route($this->namespace, '/author', array(
+            'methods' => 'POST',
+            'callback' => array($this, 'create_author'),
+            'permission_callback' => array($this, 'verify_api_key'),
+            'args' => array(
+                'login' => array('required' => true, 'type' => 'string', 'description' => 'User login (username)'),
+                'email' => array('required' => true, 'type' => 'string', 'description' => 'Email address'),
+                'display_name' => array('required' => false, 'type' => 'string'),
+                'first_name' => array('required' => false, 'type' => 'string'),
+                'last_name' => array('required' => false, 'type' => 'string'),
+                'role' => array('required' => false, 'type' => 'string', 'default' => 'author', 'enum' => array('author', 'contributor')),
+                'dry_run' => array('required' => false, 'type' => 'boolean', 'default' => false),
+            )
+        ));
+
         // Set podcast episode guest (name, company, title) and duration on posts.
         // Writes only the _requestdesk_guest_* and _requestdesk_duration_seconds
         // meta keys that the headless API reads back. Main key only, like every
@@ -800,6 +819,19 @@ class RequestDesk_API {
             }
             $after = $dry_run ? $before : (int) get_post_field('post_author', $id, 'raw');
             $ok = $dry_run || $after === (int) $user->ID;
+            // PublishPress Authors answers author archives and author queries from its
+            // own `author` taxonomy, not post_author, so the byline term is set too.
+            $byline_term = null;
+            if ($ok && !$dry_run) {
+                $byline = $this->set_byline_term($id, $user);
+                if (is_wp_error($byline)) {
+                    $ok = false;
+                    $results[] = array('post_id' => $id, 'ok' => false, 'error' => $byline->get_error_message());
+                    $failed++;
+                    continue;
+                }
+                $byline_term = $byline;
+            }
             if (!$ok) {
                 $failed++;
             }
@@ -809,6 +841,7 @@ class RequestDesk_API {
                 'author_before' => $before,
                 'author_after' => $after,
                 'changed' => !$dry_run && $before !== $after,
+                'byline_term' => $byline_term,
                 'ok' => $ok,
             );
         }
@@ -819,6 +852,179 @@ class RequestDesk_API {
             'author' => array('id' => (int) $user->ID, 'login' => $user->user_login, 'display_name' => $user->display_name),
             'results' => $results,
         ), $failed === 0 ? 200 : 207);
+    }
+
+    /**
+     * When PublishPress Authors is active, make the user's author term the post's only
+     * byline and read it back. Returns the term slug, null when the plugin is not
+     * active, or a WP_Error when the term cannot be found, made or set.
+     */
+    private function set_byline_term($post_id, $user) {
+        if (!taxonomy_exists('author') || !class_exists('\\MultipleAuthors\\Classes\\Objects\\Author')) {
+            return null;
+        }
+        $author = \MultipleAuthors\Classes\Objects\Author::get_by_user_id((int) $user->ID);
+        if (!$author) {
+            $author = \MultipleAuthors\Classes\Objects\Author::create_from_user((int) $user->ID);
+        }
+        if (!$author || is_wp_error($author) || empty($author->term_id)) {
+            return new WP_Error('byline_term_missing', 'No PublishPress author term for user ' . $user->user_login . '.');
+        }
+        $set = wp_set_object_terms($post_id, array((int) $author->term_id), 'author', false);
+        if (is_wp_error($set)) {
+            return $set;
+        }
+        clean_post_cache($post_id);
+        $now = wp_get_object_terms($post_id, 'author', array('fields' => 'ids'));
+        if (is_wp_error($now) || array_map('intval', $now) !== array((int) $author->term_id)) {
+            return new WP_Error('byline_term_not_set', 'Byline term did not stick on post ' . $post_id . '.');
+        }
+        return get_term((int) $author->term_id, 'author')->slug;
+    }
+
+    /**
+     * POST /author: create a byline user (author or contributor), or return the
+     * existing user with that email or login. Read back after the insert.
+     */
+    public function create_author($request) {
+        $login = sanitize_user((string) $request->get_param('login'), true);
+        $email = sanitize_email((string) $request->get_param('email'));
+        $display = sanitize_text_field((string) $request->get_param('display_name'));
+        $first = sanitize_text_field((string) $request->get_param('first_name'));
+        $last = sanitize_text_field((string) $request->get_param('last_name'));
+        $role = (string) $request->get_param('role');
+        if ($role === '') {
+            $role = 'author';
+        }
+        $dry_run = (bool) $request->get_param('dry_run');
+
+        if ($login === '' || !is_email($email)) {
+            return new WP_Error('invalid_author', 'A valid login and email are required.', array('status' => 400));
+        }
+        if (!in_array($role, array('author', 'contributor'), true)) {
+            return new WP_Error('invalid_role', 'Role must be author or contributor.', array('status' => 400));
+        }
+
+        $describe = function ($u) {
+            return array(
+                'id' => (int) $u->ID,
+                'login' => $u->user_login,
+                'email' => $u->user_email,
+                'display_name' => $u->display_name,
+                'roles' => array_values($u->roles),
+            );
+        };
+
+        $by_email = get_user_by('email', $email);
+        $by_login = get_user_by('login', $login);
+        if ($by_email && $by_login && (int) $by_email->ID !== (int) $by_login->ID) {
+            return new WP_Error('author_conflict', "Email {$email} and login {$login} belong to two different users.", array('status' => 409));
+        }
+        $existing = $by_email ? $by_email : $by_login;
+        if ($existing) {
+            // Name fix for a byline user. Only when the email AND the login both
+            // name this same user, and only for an author or contributor: the
+            // first name, last name and display name change; email, login,
+            // password and role never do. Anyone else is left unchanged.
+            $same_user = $by_email && $by_login && (int) $by_email->ID === (int) $by_login->ID;
+            $is_byline = (bool) array_intersect(array('author', 'contributor'), (array) $existing->roles)
+                && !array_intersect(array('administrator', 'editor'), (array) $existing->roles);
+            $changes = array();
+            if ($same_user && $is_byline) {
+                if ($first !== '' && $first !== $existing->first_name) {
+                    $changes['first_name'] = $first;
+                }
+                if ($last !== '' && $last !== $existing->last_name) {
+                    $changes['last_name'] = $last;
+                }
+                if ($display !== '' && $display !== $existing->display_name) {
+                    $changes['display_name'] = $display;
+                    $changes['nickname'] = $display;
+                }
+            }
+            if (empty($changes)) {
+                return new WP_REST_Response(array(
+                    'success' => true,
+                    'created' => false,
+                    'updated' => false,
+                    'dry_run' => $dry_run,
+                    'user' => $describe($existing),
+                    'message' => 'User already exists; left unchanged.',
+                ), 200);
+            }
+            $before = $describe($existing);
+            if ($dry_run) {
+                return new WP_REST_Response(array(
+                    'success' => true,
+                    'created' => false,
+                    'updated' => false,
+                    'dry_run' => true,
+                    'user' => $before,
+                    'would_update' => $changes,
+                ), 200);
+            }
+            $result = wp_update_user(array_merge(array('ID' => (int) $existing->ID), $changes));
+            if (is_wp_error($result)) {
+                return new WP_Error('author_update_failed', $result->get_error_message(), array('status' => 500));
+            }
+            clean_user_cache((int) $existing->ID);
+            $after_user = get_userdata((int) $existing->ID);
+            foreach ($changes as $key => $value) {
+                if ((string) $after_user->$key !== (string) $value) {
+                    return new WP_Error('author_readback_failed', "User {$existing->ID} did not read back {$key}.", array('status' => 500));
+                }
+            }
+            return new WP_REST_Response(array(
+                'success' => true,
+                'created' => false,
+                'updated' => true,
+                'dry_run' => false,
+                'before' => $before,
+                'user' => $describe($after_user),
+            ), 200);
+        }
+
+        if ($display === '') {
+            $display = trim($first . ' ' . $last);
+        }
+        if ($display === '') {
+            $display = $login;
+        }
+
+        if ($dry_run) {
+            return new WP_REST_Response(array(
+                'success' => true,
+                'created' => false,
+                'dry_run' => true,
+                'would_create' => array('login' => $login, 'email' => $email, 'display_name' => $display, 'role' => $role),
+            ), 200);
+        }
+
+        $user_id = wp_insert_user(array(
+            'user_login' => $login,
+            'user_email' => $email,
+            'user_pass' => wp_generate_password(32, true, true),
+            'display_name' => $display,
+            'nickname' => $display,
+            'first_name' => $first,
+            'last_name' => $last,
+            'role' => $role,
+        ));
+        if (is_wp_error($user_id)) {
+            return new WP_Error('author_create_failed', $user_id->get_error_message(), array('status' => 500));
+        }
+
+        $user = get_userdata($user_id);
+        if (!$user || !in_array($role, (array) $user->roles, true)) {
+            return new WP_Error('author_readback_failed', "User {$user_id} was inserted but did not read back with role {$role}.", array('status' => 500));
+        }
+
+        return new WP_REST_Response(array(
+            'success' => true,
+            'created' => true,
+            'dry_run' => false,
+            'user' => $describe($user),
+        ), 201);
     }
 
     /**

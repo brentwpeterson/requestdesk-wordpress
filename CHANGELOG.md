@@ -5,6 +5,36 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.75.3] - 2026-12-10
+
+### Fixed
+- **`POST /post-author` sets the PublishPress Authors byline too.** On a site running PublishPress Authors, author archives and `author` queries read the plugin's `author` taxonomy, not `post_author`. Posts moved with `/post-author` kept the old byline term (or none), so Vijay's 12 Talk Commerce posts never appeared on /author/vijay. The route now makes the user's author term the post's only byline (creating the term from the user when missing), reads it back, and reports it as `byline_term`. Sites without the plugin are unchanged.
+
+## [2.75.2] - 2026-12-10
+
+### Fixed
+- **`GET /headless/posts` filters by `author`.** The route ignored the parameter, so talk-commerce.com/author/vijay listed every post on the site. It now takes an author slug (the user's `user_nicename`, the same `author.slug` each post returns) and returns only that user's posts; an unknown slug returns no posts rather than all of them.
+
+## [2.75.1] - 2026-12-10
+
+### Changed
+- **`POST /author` can correct a byline user's name.** When the email and the login both belong to the same existing user, and that user is an author or contributor (not an editor or admin), the first name, last name and display name sent are applied and read back, with `before` and `user` in the answer and `would_update` on a dry run. Email, login, password and role never change, and every other existing user is still returned unchanged. Needed to add Vijay's last name, Golani, to the Talk Commerce account created in 2.75.0.
+
+## [2.75.0] - 2026-12-10
+
+### Added
+- **`POST /author` creates a byline user.** Takes `login`, `email`, optional `display_name`, `first_name`, `last_name`, and `role` (`author` or `contributor` only, default `author`; an API key can add a writer, never an editor or admin). A user who already has that email or login is returned unchanged with `created: false`; an email and login that belong to two different users is a 409. New users get a random password and no notification email. `dry_run` reports what would be created. The new user is read back before success is reported. Needed because Talk Commerce had no account for Vijay, so `/post-author` could not assign his 12 "Our Guy in India" drafts, and the WordPress container has no wp-cli.
+## [2.74.0] - 2026-12-08
+
+### Added
+- **`[requestdesk_video_grid placement="videos"]` shows a curated video grid on a WordPress-rendered page.** It draws every published Video with that placement as a masonry grid: Shorts in 9:16 frames, long-form in 16:9 frames two columns wide, ordered by the Order field and then newest. Each card shows the YouTube thumbnail and loads the player (youtube-nocookie) only on click. Curation stays in wp-admin: add a Video, tick the placement, set its order. A missing or unknown placement shows a red notice to editors and nothing to visitors. The CSS and JS load only on a page that uses the shortcode.
+- **Every Video has a Shape.** A new Shape field offers Detect, Short or Long-form. Detect asks YouTube on save (`youtube.com/shorts/<id>` answers 200 for a Short, a redirect for anything else) because length cannot decide it. The list table shows each video's shape, a failed check shows in red, and the headless API now returns `shape`.
+
+## [2.73.0] - 2026-12-04
+
+### Added
+- **An event's price comes off when the show ends.** An event body can wrap its price and pay button in `<!-- rd:pricing -->` ... `<!-- /rd:pricing -->`. Once `end_date` has passed, that block is removed from the contentcucumber.com event page (a `the_content` filter on `rd_event`) and from the public events API that talk-commerce.com renders, so one rule covers both sites with no edit and no deploy on the day. The stored body keeps the block, so wp-admin and the authenticated `/event` read still show what was offered. The Running Event 2026 kept its $300 Deep Dive and booking button after it ended, which is why this exists.
+
 ## [2.72.0] - 2026-11-25
 
 ### Added
