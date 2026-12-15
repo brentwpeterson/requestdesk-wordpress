@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.75.4] - 2026-12-15
+
+### Added
+- **`POST /aeo-qa/<id>` takes `mode: "clear"`.** The endpoint refused an empty `qa_pairs` list, so the API could replace or append Q&A but never remove it: Content Cucumber post 1339 kept five FAQ answers after its body was reverted, with only the wp-admin meta box able to remove them. `clear` empties the pairs, drops the FAQPage schema and empties `_requestdesk_manual_qa_pairs`, the same end state as deleting every pair in the meta box. It takes no `qa_pairs`. An empty list in `replace` or `append` is still refused, so a bad payload cannot wipe a post's Q&A by accident.
+
 ## [2.75.3] - 2026-12-10
 
 ### Fixed

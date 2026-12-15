@@ -548,14 +548,15 @@ class RequestDesk_AEO_Core {
                     'required' => true,
                     'type' => 'integer'
                 ),
+                // Not required for mode=clear, which takes no pairs.
                 'qa_pairs' => array(
-                    'required' => true,
+                    'required' => false,
                     'type' => 'array'
                 ),
                 'mode' => array(
                     'required' => false,
                     'type' => 'string',
-                    'enum' => array('replace', 'append'),
+                    'enum' => array('replace', 'append', 'clear'),
                     'default' => 'replace'
                 )
             )
@@ -787,7 +788,10 @@ class RequestDesk_AEO_Core {
      * two never drift. Also mirrors the _requestdesk_manual_qa_pairs post meta
      * that the meta box sets.
      *
-     * Payload: { qa_pairs: [ {question, answer, confidence?} ], mode?: replace|append }
+     * Payload: { qa_pairs: [ {question, answer, confidence?} ], mode?: replace|append|clear }
+     * mode=clear removes every pair and the FAQPage schema and takes no qa_pairs.
+     * An empty qa_pairs list is still refused in replace/append, so a bad payload
+     * cannot wipe a post's Q&A by accident; clearing has to be asked for by name.
      * confidence defaults to 1.0 (hand-authored). Only pairs >= 0.7 emit schema
      * and schema needs >= 2 pairs (see RequestDesk_Schema_Generator).
      */
@@ -809,7 +813,7 @@ class RequestDesk_AEO_Core {
      *
      * @param int    $post_id
      * @param array  $incoming [ {question, answer, confidence?} ]
-     * @param string $mode     replace|append
+     * @param string $mode     replace|append|clear
      * @return array|WP_Error  The response body the REST endpoint returns.
      */
     public function set_qa_pairs($post_id, $incoming, $mode = 'replace') {
@@ -819,6 +823,28 @@ class RequestDesk_AEO_Core {
         $post = get_post($post_id);
         if (!$post || !in_array($post->post_type, requestdesk_content_post_types(), true)) {
             return new WP_Error('invalid_post', 'Post not found', array('status' => 404));
+        }
+
+        // Explicit clear: the same end state as deleting every pair in the
+        // admin meta box (empty ai_questions, no FAQPage schema, empty mirror meta).
+        if ($mode === 'clear') {
+            $this->get_aeo_data($post_id); // ensure the row exists; update_aeo_data is UPDATE-only
+            $this->update_aeo_data($post_id, array(
+                'ai_questions' => wp_json_encode(array()),
+                'faq_data' => wp_json_encode(array()),
+                'updated_at' => current_time('mysql'),
+            ));
+            update_post_meta($post_id, '_requestdesk_manual_qa_pairs', array());
+
+            return array(
+                'success' => true,
+                'post_id' => $post_id,
+                'mode' => 'clear',
+                'qa_pairs_saved' => 0,
+                'schema_emitted' => false,
+                'schema_question_count' => 0,
+                'ai_questions' => array(),
+            );
         }
 
         if (!is_array($incoming)) {
