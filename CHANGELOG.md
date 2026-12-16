@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.76.0] - 2026-12-16
+
+### Added
+- **`POST /seo-meta/<id>` sets a post's SEO description and title as post meta only.** The only API path for these was `/publish` with `post_id`, which runs `wp_update_post`: it needs the post's title, status and categories passed back, bumps the modified date, and gives a post with no categories the default one. Content Cucumber had 155 blog posts showing Yoast's site-wide default description ("Real humans writing real content...") and no safe way to fix them in bulk. The route writes `_requestdesk_seo_description` / `_requestdesk_seo_title`, and on a Yoast site also `_yoast_wpseo_metadesc` / `_yoast_wpseo_title`, so the value is right in either `yoast_mode` and shows in Yoast's editor box. Every write is read back; a value that does not persist returns 500. `dry_run` returns the before and after of each field. An empty value is refused, so the route cannot clear a field.
+
 ## [2.75.4] - 2026-12-15
 
 ### Added

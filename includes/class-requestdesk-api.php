@@ -475,6 +475,25 @@ class RequestDesk_API {
             )
         ));
 
+        // Set a post's SEO description (and optionally its SEO title) without
+        // touching anything else. /publish with post_id can carry these, but it
+        // runs wp_update_post, which needs the post's title, status and
+        // categories passed back, bumps the modified date, and can assign the
+        // default category to a post that has none. This writes post meta only.
+        // On a Yoast site it writes Yoast's own fields as well, so the value is
+        // right whichever plugin wins the head and in Yoast's editor box.
+        register_rest_route($this->namespace, '/seo-meta/(?P<post_id>\d+)', array(
+            'methods' => 'POST',
+            'callback' => array($this, 'set_seo_meta'),
+            'permission_callback' => array($this, 'verify_api_key'),
+            'args' => array(
+                'post_id' => array('required' => true, 'type' => 'integer'),
+                'meta_description' => array('required' => false, 'type' => 'string'),
+                'meta_title' => array('required' => false, 'type' => 'string'),
+                'dry_run' => array('required' => false, 'type' => 'boolean', 'default' => false),
+            )
+        ));
+
         // Set alt text on images inside one post/page without rewriting the
         // rest of its content. Updates the <img> HTML, the GenerateBlocks media
         // block attributes that mirror it, and an empty media-library alt.
@@ -1163,6 +1182,86 @@ class RequestDesk_API {
     /**
      * POST /image-alt: set alt on matching images in one post's content.
      */
+    /**
+     * POST /seo-meta/<post_id>: write the SEO description and/or title as post
+     * meta only. No wp_update_post, so title, status, categories, dates and
+     * content are untouched. Every write is read back; a value that did not
+     * persist is a 500, never a silent success.
+     */
+    public function set_seo_meta($request) {
+        $post_id = (int) $request->get_param('post_id');
+        $post = get_post($post_id);
+        if (!$post || !in_array($post->post_type, requestdesk_content_post_types(), true)) {
+            return new WP_Error('post_not_found', 'No post or page with ID ' . $post_id . '.', array('status' => 404));
+        }
+
+        $fields = array();
+        foreach (array('meta_description' => 'description', 'meta_title' => 'title') as $param => $kind) {
+            $raw = $request->get_param($param);
+            if ($raw === null) {
+                continue;
+            }
+            $value = trim(sanitize_textarea_field((string) $raw));
+            if ($value === '') {
+                return new WP_Error('empty_' . $param, $param . ' is empty. Clearing a value is done in wp-admin.', array('status' => 400));
+            }
+            $fields[$kind] = $value;
+        }
+        if (empty($fields)) {
+            return new WP_Error('nothing_to_set', 'Pass meta_description, meta_title or both.', array('status' => 400));
+        }
+
+        $yoast_active = defined('WPSEO_VERSION') || class_exists('WPSEO_Options');
+        $keys = array(
+            'description' => array('_requestdesk_seo_description'),
+            'title' => array('_requestdesk_seo_title'),
+        );
+        if ($yoast_active) {
+            $keys['description'][] = '_yoast_wpseo_metadesc';
+            $keys['title'][] = '_yoast_wpseo_title';
+        }
+
+        $plan = array();
+        foreach ($fields as $kind => $value) {
+            foreach ($keys[$kind] as $meta_key) {
+                $plan[$meta_key] = array(
+                    'before' => (string) get_post_meta($post_id, $meta_key, true),
+                    'after' => $value,
+                );
+            }
+        }
+
+        if ((bool) $request->get_param('dry_run')) {
+            return rest_ensure_response(array(
+                'success' => true,
+                'dry_run' => true,
+                'post_id' => $post_id,
+                'yoast_active' => $yoast_active,
+                'fields' => $plan,
+            ));
+        }
+
+        $failed = array();
+        foreach ($plan as $meta_key => $change) {
+            update_post_meta($post_id, $meta_key, $change['after']);
+            if ((string) get_post_meta($post_id, $meta_key, true) !== $change['after']) {
+                $failed[] = $meta_key;
+                error_log("[RequestDesk] seo-meta: {$meta_key} did not persist on post {$post_id}");
+            }
+        }
+        if (!empty($failed)) {
+            return new WP_Error('seo_meta_not_saved', 'These fields did not persist: ' . implode(', ', $failed), array('status' => 500, 'fields' => $plan));
+        }
+        clean_post_cache($post_id);
+
+        return rest_ensure_response(array(
+            'success' => true,
+            'post_id' => $post_id,
+            'yoast_active' => $yoast_active,
+            'fields' => $plan,
+        ));
+    }
+
     public function set_image_alt($request) {
         global $wpdb;
 
