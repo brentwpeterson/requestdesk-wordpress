@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.77.0] - 2026-12-17
+
+### Added
+- **`POST /author-bio/<user_id>` sets a user's biographical info.** No API route wrote the `description` user meta, so the bio on an author archive could only be typed in wp-admin, one user at a time. Content Cucumber had 34 writers with published posts and no bio, which kept their author pages out of the index. The route writes that one field and nothing else on the user (no role, email, login or password), reads it back and returns 500 if it did not persist. `dry_run` returns the before and after. An empty bio is refused, so the route cannot clear one.
+
 ## [2.76.0] - 2026-12-16
 
 ### Added

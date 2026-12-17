@@ -494,6 +494,21 @@ class RequestDesk_API {
             )
         ));
 
+        // Set one user's biographical info (the "description" user meta that
+        // author archives, bylines and Person schema read). Writes that one
+        // field only: no role, email, login or password change is possible
+        // here. An empty bio is refused, so the route cannot clear one.
+        register_rest_route($this->namespace, '/author-bio/(?P<user_id>\d+)', array(
+            'methods' => 'POST',
+            'callback' => array($this, 'set_author_bio'),
+            'permission_callback' => array($this, 'verify_api_key'),
+            'args' => array(
+                'user_id' => array('required' => true, 'type' => 'integer'),
+                'bio' => array('required' => true, 'type' => 'string', 'description' => 'Plain-text biographical info'),
+                'dry_run' => array('required' => false, 'type' => 'boolean', 'default' => false),
+            )
+        ));
+
         // Set alt text on images inside one post/page without rewriting the
         // rest of its content. Updates the <img> HTML, the GenerateBlocks media
         // block attributes that mirror it, and an empty media-library alt.
@@ -1260,6 +1275,42 @@ class RequestDesk_API {
             'yoast_active' => $yoast_active,
             'fields' => $plan,
         ));
+    }
+
+    /**
+     * POST /author-bio/<user_id>: write a user's biographical info. Only the
+     * "description" user meta changes. The value is read back; a bio that did
+     * not persist is a 500, never a silent success.
+     */
+    public function set_author_bio($request) {
+        $user_id = (int) $request->get_param('user_id');
+        $user = get_userdata($user_id);
+        if (!$user) {
+            return new WP_Error('user_not_found', 'No user with ID ' . $user_id . '.', array('status' => 404));
+        }
+        $bio = trim(sanitize_textarea_field((string) $request->get_param('bio')));
+        if ($bio === '') {
+            return new WP_Error('empty_bio', 'bio is empty. Clearing a bio is done in wp-admin.', array('status' => 400));
+        }
+        $before = (string) get_user_meta($user_id, 'description', true);
+        $result = array(
+            'user_id' => $user_id,
+            'display_name' => $user->display_name,
+            'nicename' => $user->user_nicename,
+            'published_posts' => (int) count_user_posts($user_id, 'post', true),
+            'before' => $before,
+            'after' => $bio,
+        );
+        if ((bool) $request->get_param('dry_run')) {
+            return rest_ensure_response(array('success' => true, 'dry_run' => true) + $result);
+        }
+        update_user_meta($user_id, 'description', $bio);
+        clean_user_cache($user_id);
+        if ((string) get_user_meta($user_id, 'description', true) !== $bio) {
+            error_log("[RequestDesk] author-bio: description did not persist on user {$user_id}");
+            return new WP_Error('bio_not_saved', 'The bio did not persist on user ' . $user_id . '.', array('status' => 500));
+        }
+        return rest_ensure_response(array('success' => true) + $result);
     }
 
     public function set_image_alt($request) {
