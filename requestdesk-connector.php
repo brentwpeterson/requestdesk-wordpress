@@ -396,6 +396,50 @@ function requestdesk_register_api_endpoints() {
 }
 
 /**
+ * Keep the Connector's content menus together in the admin sidebar.
+ *
+ * Partners, Case Studies, Offers, Glossary, Research, Videos, Events, Audit
+ * Requests, each headless site and the RequestDesk menu each registered their
+ * own top-level menu at positions 25 to 31, so they landed between core and
+ * third-party menus in no order (Content Cucumber had HubSpot in the middle of
+ * them). They now sit as one block after Comments, between two dividers. Only
+ * the order changes: every menu keeps its own items, and a menu this install
+ * does not have is skipped. Brent, 2026-12-18 (menu cleanup, option B).
+ */
+add_action('admin_menu', function () {
+    global $menu;
+    $menu[] = array('', 'read', 'separator-rd-content', '', 'wp-menu-separator');
+    $menu[] = array('', 'read', 'separator-rd-content-end', '', 'wp-menu-separator');
+}, 999);
+add_filter('custom_menu_order', '__return_true');
+add_filter('menu_order', function ($order) {
+    if (!is_array($order)) {
+        return $order;
+    }
+    $block = array();
+    foreach (array('cc_partner', 'cc_case_study', 'rd_offer', 'cc_glossary', 'cc_research', 'rd_video', 'rd_event', 'cc_audit_request') as $type) {
+        $block[] = 'edit.php?post_type=' . $type;
+    }
+    if (class_exists('RequestDesk_Headless_Sites')) {
+        foreach (RequestDesk_Headless_Sites::get_sites() as $site) {
+            if (!empty($site['types'][0]['slug'])) {
+                $block[] = 'edit.php?post_type=' . $site['types'][0]['slug'];
+            }
+        }
+    }
+    $block[] = 'requestdesk-aeo-analytics';
+    $present = array_values(array_intersect($block, $order));
+    if (!$present) {
+        return $order;
+    }
+    $rest = array_values(array_diff($order, $present, array('separator-rd-content', 'separator-rd-content-end')));
+    $at = array_search('edit-comments.php', $rest, true);
+    $at = $at === false ? count($rest) : $at + 1;
+    array_splice($rest, $at, 0, array_merge(array('separator-rd-content'), $present, array('separator-rd-content-end')));
+    return $rest;
+}, 999);
+
+/**
  * Add admin menu
  */
 function requestdesk_add_admin_menu() {
