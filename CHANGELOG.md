@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.77.1] - 2026-12-17
+
+### Fixed
+- **`POST /author` renames a byline user who has no role.** The name fix applied only to authors and contributors, so a former writer whose role had been removed kept a wrong display name on live posts with no way to change it through the API. Content Cucumber user 66 shows as "Meghan" on its author page and posts, where Isaac Morey confirmed the writer's name is Meghan Trimble. A user with no role now counts as a byline user. Administrators and editors are still never changed, and email, login, password and role still never change.
+
 ## [2.77.0] - 2026-12-17
 
 ### Added

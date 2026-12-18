@@ -959,10 +959,13 @@ class RequestDesk_API {
             // Name fix for a byline user. Only when the email AND the login both
             // name this same user, and only for an author or contributor: the
             // first name, last name and display name change; email, login,
-            // password and role never do. Anyone else is left unchanged.
+            // password and role never do. A user with no role at all counts too:
+            // a former writer whose role was removed still has a byline on live
+            // posts. Anyone else is left unchanged.
             $same_user = $by_email && $by_login && (int) $by_email->ID === (int) $by_login->ID;
-            $is_byline = (bool) array_intersect(array('author', 'contributor'), (array) $existing->roles)
-                && !array_intersect(array('administrator', 'editor'), (array) $existing->roles);
+            $roles = (array) $existing->roles;
+            $is_byline = (empty($roles) || (bool) array_intersect(array('author', 'contributor'), $roles))
+                && !array_intersect(array('administrator', 'editor'), $roles);
             $changes = array();
             if ($same_user && $is_byline) {
                 if ($first !== '' && $first !== $existing->first_name) {
