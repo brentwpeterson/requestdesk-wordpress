@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.0] - 2026-12-18
+
+### Changed
+- **A headless site gets one admin menu.** Each content type of a headless site had its own top-level menu, so a site with two types showed two entries side by side: Content Cucumber's admin listed "EO Voices Episodes" and "EO Voices Pages" as separate menus. The first type's menu now carries the site name ("EO Voices") and every other type of that site is a submenu under it ("All Episodes", "All Pages"). A site with one type keeps its full menu name. Nothing changes in the content, the post types, their slugs or the headless API.
+
 ## [2.77.1] - 2026-12-17
 
 ### Fixed

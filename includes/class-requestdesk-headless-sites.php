@@ -486,8 +486,16 @@ class RequestDesk_Headless_Sites {
 
     public function register_all() {
         foreach (self::get_sites() as $site) {
+            // One admin menu per site. The first type's menu carries the site
+            // name and every other type sits under it, so a site with Episodes
+            // and Pages shows one "EO Voices" entry, not "EO Voices Episodes"
+            // and "EO Voices Pages" side by side.
+            $parent = '';
             foreach ($site['types'] as $type) {
-                $this->register_type($site, $type);
+                $this->register_type($site, $type, $parent);
+                if ($parent === '') {
+                    $parent = 'edit.php?post_type=' . $type['slug'];
+                }
             }
             foreach ($site['taxonomies'] as $tax) {
                 $this->register_taxonomy($site, $tax);
@@ -498,7 +506,7 @@ class RequestDesk_Headless_Sites {
         }
     }
 
-    private function register_type($site, $type) {
+    private function register_type($site, $type, $parent = '') {
         $is_page  = $type['behavior'] === 'page';
         $plural   = $site['name'] . ' ' . $type['plural'];
         $singular = $type['singular'];
@@ -514,7 +522,7 @@ class RequestDesk_Headless_Sites {
             'labels' => array(
                 'name'               => $plural,
                 'singular_name'      => $singular,
-                'menu_name'          => $plural,
+                'menu_name'          => $parent === '' && count($site['types']) > 1 ? $site['name'] : $plural,
                 'all_items'          => 'All ' . $type['plural'],
                 'add_new'            => 'Add New',
                 'add_new_item'       => 'Add New ' . $singular,
@@ -530,7 +538,7 @@ class RequestDesk_Headless_Sites {
             'publicly_queryable'  => false,
             'exclude_from_search' => true,
             'show_ui'             => true,
-            'show_in_menu'        => true,
+            'show_in_menu'        => $parent === '' ? true : $parent,
             'show_in_nav_menus'   => true,
             'show_in_rest'        => true,
             'hierarchical'        => $is_page,
