@@ -3,7 +3,7 @@
  * Plugin Name: RequestDesk Connector
  * Plugin URI: https://requestdesk.ai
  * Description: Connects RequestDesk.ai to WordPress for publishing content with secure API key authentication and AEO/AIO/GEO optimization
- * Version: 2.78.0
+ * Version: 2.78.1
  * Author: RequestDesk Team
  * License: GPL v2 or later
  * Text Domain: requestdesk-connector
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('REQUESTDESK_VERSION', '2.78.0');
+define('REQUESTDESK_VERSION', '2.78.1');
 define('REQUESTDESK_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('REQUESTDESK_PLUGIN_URL', plugin_dir_url(__FILE__));
 
@@ -437,6 +437,64 @@ add_filter('menu_order', function ($order) {
     $at = $at === false ? count($rest) : $at + 1;
     array_splice($rest, $at, 0, array_merge(array('separator-rd-content'), $present, array('separator-rd-content-end')));
     return $rest;
+}, 999);
+
+/**
+ * Order the RequestDesk submenu by how often each page is used.
+ *
+ * Each page added itself at its own admin_menu priority (10 to 25), so the
+ * submenu listed features in the order they were built. It now reads as a
+ * workflow: daily work, then maintenance, then one-time setup. Two labels say
+ * what the page is: the first item is the Dashboard, and Bulk Tools (site
+ * rescans) is Rescan Tools, so it is not confused with the Bulk Optimizer.
+ * A page this install does not have is skipped; a page not listed here keeps
+ * its place at the end. Brent, 2026-12-18.
+ */
+add_action('admin_menu', function () {
+    global $submenu;
+    $parent = 'requestdesk-aeo-analytics';
+    if (empty($submenu[$parent]) || !is_array($submenu[$parent])) {
+        return;
+    }
+    $order = array(
+        // Daily work
+        'requestdesk-aeo-analytics',
+        'requestdesk-content-audit',
+        'requestdesk-aeo-bulk-optimizer',
+        'requestdesk-video-opportunities',
+        'requestdesk-brand-assets',
+        // Maintenance
+        'requestdesk-aeo-bulk',
+        'requestdesk-indexnow',
+        // Setup
+        'requestdesk-settings',
+        'requestdesk-headless',
+        'requestdesk-headless-sites',
+        'requestdesk-template-importer',
+    );
+    $labels = array(
+        'requestdesk-aeo-analytics' => 'Dashboard',
+        'requestdesk-aeo-bulk'      => 'Rescan Tools',
+    );
+    $by_slug = array();
+    $others  = array();
+    foreach ($submenu[$parent] as $item) {
+        if (isset($labels[$item[2]])) {
+            $item[0] = $labels[$item[2]];
+        }
+        if (in_array($item[2], $order, true)) {
+            $by_slug[$item[2]] = $item;
+        } else {
+            $others[] = $item;
+        }
+    }
+    $sorted = array();
+    foreach ($order as $slug) {
+        if (isset($by_slug[$slug])) {
+            $sorted[] = $by_slug[$slug];
+        }
+    }
+    $submenu[$parent] = array_merge($sorted, $others);
 }, 999);
 
 /**

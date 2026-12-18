@@ -5,6 +5,11 @@ All notable changes to the RequestDesk Connector plugin will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.78.1] - 2026-12-18
+
+### Changed
+- **The RequestDesk submenu is ordered by use.** Each page added itself at its own admin_menu priority, so the submenu listed features in the order they were built. It now runs daily work (Dashboard, Content Audit, Bulk Optimizer, Video Opportunities, Brand Assets), then maintenance (Rescan Tools, IndexNow), then setup (Settings, Headless API, Headless Sites, Template Importer). The first item is labeled Dashboard, not RequestDesk, and Bulk Tools is labeled Rescan Tools so it is not confused with the Bulk Optimizer. No page, slug or permission changed.
+
 ## [2.78.0] - 2026-12-18
 
 ### Changed
